@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
+  <title>Mob Rush</title>
+  <style>
+    :*{box-sizing:border-box} html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#111827;font-family:Inter,system-ui,-apple-system,sans-serif;touch-action:none}
+    canvas{display:block;width:100%;height:100%;cursor:crosshair}
+    #hud{position:fixed;inset:0;pointer-events:none;color:white}
+    .top{position:absolute;left:12px;right:12px;top:max(12px,env(safe-area-inset-top));display:flex;justify-content:space-between;align-items:flex-start}
+    .brand{font-weight:900;font-style:italic;font-size:20px;text-shadow:0 3px 12px #0008}.brand b{color:#ffd43b}.level{font-weight:900;background:#ffffff18;backdrop-filter:blur(8px);border:1px solid #ffffff22;border-radius:16px;padding:8px 12px}
+    .count{position:absolute;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);background:#111827cc;border:2px solid #ffffff22;border-radius:999px;padding:8px 16px;font-weight:950;font-size:18px;box-shadow:0 8px 30px #0005}
+    #overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#10182766;backdrop-filter:blur(8px);pointer-events:auto;opacity:0;visibility:hidden;transition:.25s}
+    #overlay.show{opacity:1;visibility:visible}
+    .card{width:min(390px,calc(100% - 32px));text-align:center;background:linear-gradient(145deg,#fff,#edf2ff);color:#172033;border-radius:28px;padding:28px 24px 22px;box-shadow:0 20px 60px #0007}
+    .card h1{margin:0;font-size:38px;font-style:italic}.card p{color:#64748b;margin:8px 0 20px;font-weight:700}.card button{border:0;border-radius:16px;background:linear-gradient(135deg,#ffcf33,#ff9d00);color:#2d1b00;font-weight:950;font-size:18px;padding:15px 24px;box-shadow:0 8px 0 #b86800;cursor:pointer;min-width:180px}.card button:active{transform:translateY(4px);box-shadow:0 4px 0 #b86800}
+  </style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+  <div class="top"><div class="brand">MOB <b>RUSH</b></div><div class="level" id="level">УРОВЕНЬ 1</div></div>
+  <div class="count" id="count">0 мобов</div>
+  <div id="overlay"><div class="card"><h1 id="result">ПОБЕДА!</h1><p id="sub">Башня захвачена</p><button id="again">ЕЩЁ РАЗ</button></div></div>
+</div>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const countEl=document.getElementById('count'),overlay=document.getElementById('overlay'),result=document.getElementById('result'),sub=document.getElementById('sub'),levelEl=document.getElementById('level');
+let W,H,DPR,roadW,gateY,baseY,level=1,ended=false,last=0,spawnTimer=0;
+let player=[], enemy=[], particles=[], gates=[];
+const rand=(a,b)=>a+Math.random*(b-a);
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*DPR;canvas.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);roadW=Math.min(W*.82,520);gateY=H*.36;baseY=H*.67;}
+function reset(){level=1;initLevel();}
+function initLevel(){ended=false;player=[];enemy=[];particles=[];gates=[];overlay.classList.remove('show');levelEl.textContent='УРОВЕНЬ '+level;
+ const cx=W/2, w=roadW; gates=[
+  {x:cx-w*.28,y:H*.21-22,kind:'x',value:level<2?2:2,color:'#55d77a',taken:false},
+  {x:cx+w*.28,y:H*.21+70,kind:'+',value:level<3?10:15,color:'#4d79ff',taken:false},
+  {x:cx-w*.28,y:H*.21+155,kind:'x',value:3,color:'#ff5b78',taken:false}
+ ];
+ spawnPlayer(12); enemy=[]; for(let i=0;i<18+level*5;i++)enemy.push({x:cx+rand(-w*.31,w*.31),y:baseY+rand(-H*.11,H*.08),r:5.5,phase:rand(0,6)}); }
+function spawnPlayer(n){for(let i=0;i<n;i++)player.push({x:W/2+rand(-8,8),y:H*.82+rand(-8,8),r:5.5,vx:0,vy:-rand(.8,1.4),phase:rand(0,6)});}
+function roundRect(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r)}
+function drawBg(){let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#86b9d8');g.addColorStop(.55,'#d9eaf2');g.addColorStop(1,'#a4c9b2');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ // clouds
+ ctx.fillStyle='#ffffff66'; for(let i=0;i<5;i++){let x=((i*280-last*.018)% (W+300))-100,y=55+(i%3)*42;ctx.beginPath();ctx.arc(x,y,25,0,7);ctx.arc(x+28,y-8,34,0,7);ctx.arc(x+58,y,24,0,7);ctx.fill();}
+ // side scenery
+ ctx.fillStyle='#78a99a';ctx.beginPath();ctx.moveTo(0,H*.55);for(let i=0;i<=6;i++)ctx.lineTo(i*W/6,H*.42-Math.sin(i*1.7)*35);ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.fill();
+ // road
+ ctx.save();ctx.beginPath();ctx.moveTo(W/2-roadW*.32,H);ctx.lineTo(W/2-roadW*.5,0);ctx.lineTo(W/2+roadW*.5,0);ctx.lineTo(W/2+roadW*.32,H);ctx.closePath();ctx.fillStyle='#667b86';ctx.fill();ctx.clip();ctx.fillStyle='#91a4a8';for(let y=0;y<H;y+=68){ctx.fillRect(W/2-roadW*.48,y+(last*.06%68),roadW*.96,34)}ctx.restore();
+ // road edge
+ ctx.strokeStyle='#f1f5c9';ctx.lineWidth=7;ctx.setLineDash([20,18]);ctx.beginPath();ctx.moveTo(W/2-roadW*.32,H);ctx.lineTo(W/2-roadW*.5,0);ctx.moveTo(W/2+roadW*.32,H);ctx.lineTo(W/2+roadW*.5,0);ctx.stroke();ctx.setLineDash([]);
+ // moving dots
+ ctx.fillStyle='#ffffff44';for(let i=0;i<10;i++){let y=((i*97+last*.09)%H);let spread=roadW*(.13+(y/H)*.37);ctx.beginPath();ctx.arc(W/2+(i%2?spread:-spread),y,3,0,7);ctx.fill();}
+}
+function gate(g){if(g.taken)return;ctx.save();ctx.translate(g.x,g.y);ctx.fillStyle='#26384d99';roundRect(-38,-12,76,24,12);ctx.fill();ctx.fillStyle=g.color;roundRect(-42,-48,84,64,14);ctx.fill();ctx.fillStyle='#fff';ctx.globalAlpha=.25;roundRect(-38,-44,76,16,8);ctx.fill();ctx.globalAlpha=1;ctx.font='900 25px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(g.kind+(g.value),0,-17);ctx.restore();}
+function mob(m,enemySide){ctx.save();ctx.translate(m.x,m.y+m.phase*0);ctx.fillStyle=enemySide?'#ff6b68':'#4b82ff';ctx.strokeStyle=enemySide?'#a72e37':'#1e55b5';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(0,0,m.r,0,7);ctx.fill();ctx.stroke();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(-2,-1,m.r*.48,0,7);ctx.fill();ctx.fillStyle='#18243a';ctx.beginPath();ctx.arc(-2,-1,1.8,0,7);ctx.fill();ctx.restore();}
+function update(dt){if(ended)return;spawnTimer-=dt;if(spawnTimer<=0&&player.length<220){spawnTimer=.12;spawnPlayer(1)}
+ // move gate-driven player crowd
+ for(const m of player){m.phase+=dt*4;m.y+=m.vy*dt*60;m.x+=m.vx*dt*60;m.vx*=.92; if(m.y<H*.47)for(const g of gates){if(!g.taken&&Math.abs(m.x-g.x)<38&&m.y>g.y-22&&m.y<g.y+20){g.taken=true;burst(m.x,g.y,g.color);if(g.kind==='x'){let n=Math.min(80,player.length*(g.value-1));spawnPlayer(n)}else spawnPlayer(g.value);m.y=g.y+55;}} }
+ player=player.filter(m=>m.y>-20);
+ // enemy/base collision
+ for(let i=player.length-1;i>=0;i--){for(let j=enemy.length-1;j>=0;j--){let a=player[i],b=enemy[j],dx=a.x-b.x,dy=a.y-b.y;if(dx*dx+dy*dy<(a.r+b.r+2)**2){burst((a.x+b.x)/2,(a.y+b.y)/2,'#ffe45c');player.splice(i,1);enemy.splice(j,1);break;}}}
+ // Base target at bottom
+ for(let i=player.length-1;i>=0;i--){let m=player[i];if(m.y>=baseY+H*.05){if(level===1){level=2;initLevel();}else if(level===2){level=3;initLevel();}else finish(true);break;}}
+ // enemies reaching gate/defeat after survivors enter
+ if(player.length===0&&spawnTimer<-.5&&enemy.length===0){}
+ if(enemy.length===0&&player.length>0&&player.every(m=>m.y<gateY-20)){}
+ particles=particles.filter(p=>p.life>0);for(const p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=180*dt;p.life-=dt}
+}
+function burst(x,y,c){for(let i=0;i<10;i++){let a=Math.random()*7,v=rand(30,90);particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:rand(.25,.6),c})}}
+function draw(){drawBg();gateY=H*.36;
+ // castle/base
+ ctx.fillStyle='#4a5965';roundRect(W/2-95,baseY-70,190,90,18);ctx.fill();ctx.fillStyle='#e9edf0';roundRect(W/2-82,baseY-58,166,70,12);ctx.fill();ctx.fillStyle='#ffb52a';roundRect(W/2-28,baseY-35,56,47,8);ctx.fill();ctx.fillStyle='#273746';roundRect(W/2-14,baseY-16,28,28,14);ctx.fill();
+ for(const g of gates)gate(g);for(const m of enemy)mob(m,true);for(const m of player)mob(m,false);for(const p of particles){ctx.globalAlpha=Math.max(0,p.life*2);ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(p.x,p.y,3,0,7);ctx.fill()}ctx.globalAlpha=1;
+ countEl.textContent=player.length+' мобов';}
+function finish(win){ended=true;result.textContent=win?'ПОБЕДА!':'ПОРАЖЕНИЕ';sub.textContent=win?'Башня захвачена':'Враги вас остановили';overlay.classList.add('show')}
+let pointer=false;
+canvas.addEventListener('pointerdown',e=>{pointer=true;aim(e)});canvas.addEventListener('pointermove',e=>{if(pointer)aim(e)});addEventListener('pointerup',()=>pointer=false);
+function aim(e){if(ended)return;let x=e.clientX-W/2;for(const m of player){let target=W/2+Math.max(-roadW*.38,Math.min(roadW*.38,x+rand(-35,35)));m.vx+=(target-m.x)*.018}}
+again.onclick=()=>{level=1;initLevel()};resize();reset();addEventListener('resize',()=>{resize();initLevel()});
+function loop(t){let dt=Math.min(.033,(t-last)/1000||0);last=t;update(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+</script>
+</body>
+</html>
